@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <meta name="theme-color" content="#fff6e8">
+  <title>Фруктовый взрыв — Три в ряд</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    :root {
+      --ink:#382b38; --muted:#806d78; --cream:#fff6e8; --pink:#ff6b8a;
+      --orange:#ff9e45; --card:#fffdf9; --tile:#ffe9cf; --shadow:0 12px 30px #9b624522;
+    }
+    * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+    body {
+      margin:0; min-height:100vh; color:var(--ink);
+      font-family: ui-rounded, "Trebuchet MS", system-ui, sans-serif;
+      background:radial-gradient(circle at 15% 0%, #fff 0, transparent 34%), linear-gradient(160deg,#fff5e7,#ffe4e9);
+      display:flex; justify-content:center; padding:16px 12px 28px;
+      touch-action:pan-y;
+    }
+    .app { width:min(100%,480px); }
+    header { text-align:center; padding:8px 8px 14px; }
+    .eyebrow { color:#b56b58; font-weight:900; letter-spacing:.13em; font-size:11px; text-transform:uppercase; }
+    h1 { margin:5px 0 2px; font-size:clamp(27px,8vw,38px); line-height:1; letter-spacing:-1.5px; }
+    .subtitle { color:var(--muted); font-size:13px; margin-top:7px; }
+    .stats { display:grid; grid-template-columns:repeat(3,1fr); gap:9px; margin:4px 0 13px; }
+    .stat { background:#ffffffc9; border:1px solid #fff; border-radius:17px; padding:10px 6px; text-align:center; box-shadow:0 5px 15px #9b624212; }
+    .stat small { display:block; color:var(--muted); font-size:10px; font-weight:800; text-transform:uppercase; letter-spacing:.06em; }
+    .stat strong { display:block; font-size:21px; margin-top:2px; font-variant-numeric:tabular-nums; }
+    .goal { background:#fffdf9b8; border:1px solid #fff; border-radius:15px; padding:10px 13px; display:flex; align-items:center; justify-content:space-between; margin-bottom:12px; font-size:13px; font-weight:800; }
+    .goal span:last-child { color:#e65f79; }
+    .board-wrap { padding:9px; border-radius:23px; background:linear-gradient(145deg,#ffc98c,#ff9e9c); box-shadow:var(--shadow); border:2px solid #fff8; }
+    #board { display:grid; grid-template-columns:repeat(8,1fr); gap:5px; aspect-ratio:1; }
+    .cell {
+      min-width:0; border:0; border-radius:12px; background:#fff1d9a8; display:grid; place-items:center;
+      padding:0; font-size:clamp(22px,7vw,34px); cursor:pointer; position:relative;
+      transition:transform .12s, background .12s, filter .12s; user-select:none;
+      text-shadow:0 2px 0 #fff8;
+    }
+    .cell:active { transform:scale(.92); }
+    .cell.selected { background:#fff; outline:3px solid #ff5d83; transform:scale(.94); z-index:1; }
+    .cell.hint { animation:pulse .65s ease-in-out 2; }
+    .cell.empty { background:#fff1d955; }
+    @keyframes pulse { 50% { transform:scale(.88); filter:brightness(1.18); } }
+    .controls { display:flex; gap:9px; margin-top:13px; }
+    button.action { border:0; border-radius:15px; padding:13px 10px; font:800 14px inherit; font-size:14px; cursor:pointer; }
+    .primary { flex:1; color:white; background:linear-gradient(135deg,#ff6686,#f34f78); box-shadow:0 6px 14px #f34f7833; }
+    .secondary { color:#9b594c; background:#fffdf9; border:1px solid #fff!important; }
+    .help { margin:13px 4px 0; color:var(--muted); font-size:12px; line-height:1.45; text-align:center; }
+    .toast { min-height:22px; text-align:center; margin-top:8px; color:#b24f69; font-size:13px; font-weight:800; }
+    .overlay { position:fixed; inset:0; background:#382b3888; display:none; place-items:center; padding:20px; z-index:5; }
+    .overlay.show { display:grid; }
+    .modal { width:min(100%,340px); background:#fffaf2; border-radius:25px; padding:25px; text-align:center; box-shadow:0 20px 60px #0003; }
+    .modal .big { font-size:54px; }
+    .modal h2 { margin:5px 0; font-size:26px; }
+    .modal p { color:var(--muted); margin:7px 0 18px; }
+    @media (max-width:360px) { #board{gap:3px}.board-wrap{padding:7px}.cell{border-radius:9px} }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <header>
+      <div class="eyebrow">🍓 сладкая головоломка</div>
+      <h1>Фруктовый взрыв</h1>
+      <div class="subtitle">Меняй фрукты местами и собирай три в ряд!</div>
+    </header>
+    <section class="stats" aria-label="Статистика">
+      <div class="stat"><small>Очки</small><strong id="score">0</strong></div>
+      <div class="stat"><small>Ходы</small><strong id="moves">25</strong></div>
+      <div class="stat"><small>Рекорд</small><strong id="best">0</strong></div>
+    </section>
+    <div class="goal"><span>🎯 Цель: набери 1 000 очков</span><span id="progress">0 / 1000</span></div>
+    <div class="board-wrap"><div id="board" role="grid" aria-label="Игровое поле"></div></div>
+    <div class="toast" id="toast" aria-live="polite">Выбери фрукт, затем соседний</div>
+    <div class="controls">
+      <button class="action primary" id="newGame">↻ Новая игра</button>
+      <button class="action secondary" id="hint">💡 Подсказка</button>
+    </div>
+    <p class="help">Собирай 3 или больше одинаковых фруктов по горизонтали или вертикали. За каждую комбинацию начисляются очки. У тебя 25 ходов!</p>
+  </main>
+  <div class="overlay" id="overlay">
+    <div class="modal">
+      <div class="big" id="resultEmoji">🏆</div>
+      <h2 id="resultTitle">Отлично!</h2>
+      <p id="resultText"></p>
+      <button class="action primary" id="playAgain">Играть ещё</button>
+    </div>
+  </div>
+<script>
+(() => {
+  const tg = window.Telegram?.WebApp;
+  try { tg?.ready(); tg?.expand(); tg?.setHeaderColor?.('#fff6e8'); tg?.setBackgroundColor?.('#fff6e8'); } catch (_) {}
+
+  const SIZE = 8, TYPES = ['🍓','🍊','🍋','🍇','🍉','🍍'];
+  const TARGET = 1000, START_MOVES = 25;
+  const boardEl = document.getElementById('board');
+  const scoreEl = document.getElementById('score');
+  const movesEl = document.getElementById('moves');
+  const bestEl = document.getElementById('best');
+  const progressEl = document.getElementById('progress');
+  const toastEl = document.getElementById('toast');
+  let grid = [], score = 0, moves = START_MOVES, selected = null, busy = false, ended = false;
+  let best = Number(localStorage.getItem('fruitMatchBest') || 0);
+  bestEl.textContent = best;
+
+  const rand = () => Math.floor(Math.random() * TYPES.length);
+  const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+  const idx = (r,c) => r * SIZE + c;
+  const adjacent = (a,b) => Math.abs(a.r-b.r) + Math.abs(a.c-b.c) === 1;
+
+  function makeGrid() {
+    grid = Array.from({length:SIZE}, () => Array(SIZE).fill(0));
+    for (let r=0;r<SIZE;r++) for (let c=0;c<SIZE;c++) {
+      let choices = TYPES.map((_,i)=>i);
+      if (c>=2 && grid[r][c-1]===grid[r][c-2]) choices = choices.filter(x=>x!==grid[r][c-1]);
+      if (r>=2 && grid[r-1][c]===grid[r-2][c]) choices = choices.filter(x=>x!==grid[r-1][c]);
+      grid[r][c] = choices[Math.floor(Math.random()*choices.length)];
+    }
+    if (!hasMove()) makeGrid();
+  }
+
+  function render() {
+    boardEl.innerHTML = '';
+    for (let r=0;r<SIZE;r++) for (let c=0;c<SIZE;c++) {
+      const b = document.createElement('button');
+      b.className = 'cell' + (selected?.r===r && selected?.c===c ? ' selected':'');
+      b.type='button'; b.setAttribute('role','gridcell');
+      b.setAttribute('aria-label', `Ряд ${r+1}, столбец ${c+1}`);
+      b.textContent = TYPES[grid[r][c]];
+      b.addEventListener('click', () => choose(r,c));
+      boardEl.appendChild(b);
+    }
+    scoreEl.textContent = score.toLocaleString('ru-RU');
+    movesEl.textContent = moves;
+    progressEl.textContent = `${Math.min(score,TARGET).toLocaleString('ru-RU')} / ${TARGET.toLocaleString('ru-RU')}`;
+    bestEl.textContent = best.toLocaleString('ru-RU');
+  }
+
+  function findMatches() {
+    const found = new Set();
+    for (let r=0;r<SIZE;r++) {
+      let start=0;
+      for (let c=1;c<=SIZE;c++) {
+        if (c<SIZE && grid[r][c]===grid[r][start]) continue;
+        if (c-start>=3) for(let k=start;k<c;k++) found.add(idx(r,k));
+        start=c;
+      }
+    }
+    for (let c=0;c<SIZE;c++) {
+      let start=0;
+      for (let r=1;r<=SIZE;r++) {
+        if (r<SIZE && grid[r][c]===grid[start][c]) continue;
+        if (r-start>=3) for(let k=start;k<r;k++) found.add(idx(k,c));
+        start=r;
+      }
+    }
+    return [...found];
+  }
+
+  function hasMove() {
+    for(let r=0;r<SIZE;r++) for(let c=0;c<SIZE;c++) {
+      for(const [dr,dc] of [[0,1],[1,0]]) {
+        const nr=r+dr,nc=c+dc; if(nr>=SIZE||nc>=SIZE) continue;
+        [grid[r][c],grid[nr][nc]]=[grid[nr][nc],grid[r][c]];
+        const ok=findMatches().length>0;
+        [grid[r][c],grid[nr][nc]]=[grid[nr][nc],grid[r][c]];
+        if(ok) return true;
+      }
+    }
+    return false;
+  }
+
+  async function resolve() {
+    let chain=0;
+    while(true) {
+      const matches=findMatches();
+      if(!matches.length) break;
+      chain++;
+      score += matches.length * 10 * chain;
+      matches.forEach(i=>{ const r=Math.floor(i/SIZE),c=i%SIZE; grid[r][c]=-1; });
+      render();
+      await sleep(130);
+      for(let c=0;c<SIZE;c++) {
+        let write=SIZE-1;
+        for(let r=SIZE-1;r>=0;r--) if(grid[r][c]!==-1) grid[write--][c]=grid[r][c];
+        while(write>=0) grid[write--][c]=rand();
+      }
+      render();
+      await sleep(130);
+    }
+    if(score>best) { best=score; localStorage.setItem('fruitMatchBest',String(best)); }
+    if(score>=TARGET) { finish(true); return; }
+    if(!hasMove()) { makeGrid(); toastEl.textContent='Поле обновлено — продолжай!'; }
+    render();
+  }
+
+  async function choose(r,c) {
+    if(busy||ended) return;
+    if(!selected) { selected={r,c}; render(); return; }
+    const current={r,c};
+    if(selected.r===r && selected.c===c) { selected=null; render(); return; }
+    if(!adjacent(selected,current)) { selected=current; render(); return; }
+    busy=true;
+    const a=selected; selected=null;
+    [grid[a.r][a.c],grid[r][c]]=[grid[r][c],grid[a.r][a.c]];
+    render();
+    if(findMatches().length===0) {
+      await sleep(170);
+      [grid[a.r][a.c],grid[r][c]]=[grid[r][c],grid[a.r][a.c]];
+      toastEl.textContent='Такой ход не создаёт комбинацию 🙂';
+      render(); busy=false; return;
+    }
+    moves--;
+    toastEl.textContent='Отличная комбинация!';
+    await resolve();
+    busy=false;
+    if(!ended && moves<=0) finish(false);
+  }
+
+  function finish(won) {
+    ended=true;
+    document.getElementById('resultEmoji').textContent=won?'🏆':'🍊';
+    document.getElementById('resultTitle').textContent=won?'Победа!':'Ходы закончились';
+    document.getElementById('resultText').textContent=won
+      ? `Ты набрал ${score.toLocaleString('ru-RU')} очков и выполнил цель!`
+      : `Твой результат — ${score.toLocaleString('ru-RU')} очков. Попробуй ещё раз!`;
+    document.getElementById('overlay').classList.add('show');
+    try { tg?.HapticFeedback?.notificationOccurred(won?'success':'warning'); } catch (_) {}
+  }
+
+  function newGame() {
+    score=0; moves=START_MOVES; selected=null; busy=false; ended=false;
+    document.getElementById('overlay').classList.remove('show');
+    makeGrid(); render(); toastEl.textContent='Выбери фрукт, затем соседний';
+  }
+
+  function hint() {
+    if(busy||ended) return;
+    for(let r=0;r<SIZE;r++) for(let c=0;c<SIZE;c++) {
+      for(const [dr,dc] of [[0,1],[1,0]]) {
+        const nr=r+dr,nc=c+dc; if(nr>=SIZE||nc>=SIZE) continue;
+        [grid[r][c],grid[nr][nc]]=[grid[nr][nc],grid[r][c]];
+        const ok=findMatches().length>0;
+        [grid[r][c],grid[nr][nc]]=[grid[nr][nc],grid[r][c]];
+        if(ok) {
+          const cells=boardEl.children;
+          cells[idx(r,c)].classList.add('hint'); cells[idx(nr,nc)].classList.add('hint');
+          toastEl.textContent='Попробуй поменять эти два фрукта 💡';
+          setTimeout(()=>{cells[idx(r,c)]?.classList.remove('hint');cells[idx(nr,nc)]?.classList.remove('hint');},1400);
+          return;
+        }
+      }
+    }
+  }
+
+  document.getElementById('newGame').addEventListener('click',newGame);
+  document.getElementById('hint').addEventListener('click',hint);
+  document.getElementById('playAgain').addEventListener('click',newGame);
+  newGame();
+})();
+</script>
+</body>
+</html>
